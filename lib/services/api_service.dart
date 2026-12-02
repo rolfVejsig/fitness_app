@@ -49,6 +49,47 @@ class ApiService {
     return ApiUser.fromResponse(response);
   }
 
+  Future<List<ApiWorkout>> getWorkouts() async {
+    late final http.Response response;
+    try {
+      response = await _client
+          .get(Uri.parse('$_baseUrl/api/workouts'))
+          .timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      throw const ApiException('The server took too long to respond.');
+    } on http.ClientException {
+      throw const ApiException(
+        'Could not connect to the fitness API. Check that the server is running.',
+      );
+    }
+
+    late final Object? decodedResponse;
+    try {
+      decodedResponse = jsonDecode(response.body);
+    } on FormatException {
+      throw ApiException(
+        'The fitness API returned an invalid response '
+        '(HTTP ${response.statusCode}).',
+      );
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final error = decodedResponse is Map<String, dynamic>
+          ? decodedResponse['error']
+          : null;
+      throw ApiException(
+        error is String ? error : 'Request failed (${response.statusCode}).',
+      );
+    }
+    if (decodedResponse is! List<dynamic>) {
+      throw const ApiException(
+        'The fitness API returned an invalid workouts response.',
+      );
+    }
+
+    return decodedResponse.map(ApiWorkout.fromResponse).toList();
+  }
+
   Future<Map<String, dynamic>> _post(
     String endpoint,
     Map<String, String> body,
@@ -96,6 +137,45 @@ class ApiService {
 
   void dispose() {
     if (_ownsClient) _client.close();
+  }
+}
+
+class ApiWorkout {
+  const ApiWorkout({
+    this.id,
+    required this.name,
+    required this.muscleGroup,
+  });
+
+  final String? id;
+  final String name;
+  final String muscleGroup;
+
+  factory ApiWorkout.fromResponse(Object? value) {
+    if (value is! Map<String, dynamic>) {
+      throw const ApiException(
+        'The fitness API returned an invalid workout entry.',
+      );
+    }
+
+    final id = value['workout_id'] ?? value['id'];
+    final name =
+        value['workout_name'] ?? value['name'] ?? value['exercise_name'];
+    final muscleGroup =
+        value['muscle_group'] ?? value['muscle'] ?? value['target_muscle'];
+    if ((id != null && id is! String && id is! num) ||
+        name is! String ||
+        name.trim().isEmpty) {
+      throw const ApiException('A workout entry is missing its name or has an invalid ID.');
+    }
+
+    return ApiWorkout(
+      id: id?.toString(),
+      name: name,
+      muscleGroup: muscleGroup is String && muscleGroup.trim().isNotEmpty
+          ? muscleGroup
+          : 'Other',
+    );
   }
 }
 

@@ -70,4 +70,49 @@ void main() {
       );
     },
   );
+
+  test('workout catalog loads IDs, names, and muscle groups', () async {
+    final client = MockClient((request) async {
+      expect(request.method, 'GET');
+      expect(request.url.path, '/api/workouts');
+      return http.Response(
+        jsonEncode([
+          {
+            'workout_id': 12,
+            'workout_name': 'Dumbbell row',
+            'muscle_group': 'Back',
+          },
+        ]),
+        200,
+      );
+    });
+    addTearDown(client.close);
+
+    final service = ApiService(client: client, baseUrl: 'http://api.test');
+    final workouts = await service.getWorkouts();
+
+    expect(workouts, hasLength(1));
+    expect(workouts.single.id, '12');
+    expect(workouts.single.name, 'Dumbbell row');
+    expect(workouts.single.muscleGroup, 'Back');
+  });
+
+  test('workout catalog accepts rows that do not include an ID', () async {
+    final client = MockClient((request) async {
+      return http.Response(
+        jsonEncode([
+          {'workout_name': 'Push-ups', 'muscle_group': 'Chest'},
+        ]),
+        200,
+      );
+    });
+    addTearDown(client.close);
+
+    final service = ApiService(client: client, baseUrl: 'http://api.test');
+    final workouts = await service.getWorkouts();
+
+    expect(workouts.single.id, isNull);
+    expect(workouts.single.name, 'Push-ups');
+    expect(workouts.single.muscleGroup, 'Chest');
+  });
 }

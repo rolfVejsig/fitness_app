@@ -1,41 +1,63 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/workout_routine.dart';
+import '../services/api_service.dart';
 import '../theme/app_colors.dart';
+import 'new_routine_screen.dart';
 
 class WorkoutScreen extends StatefulWidget {
-  const WorkoutScreen({required this.username, super.key});
+  const WorkoutScreen({required this.username, this.apiService, super.key});
 
   final String username;
+  final ApiService? apiService;
 
   @override
   State<WorkoutScreen> createState() => _WorkoutScreenState();
 }
 
 class _WorkoutScreenState extends State<WorkoutScreen> {
-  final List<_WorkoutRoutine> _routines = [
-    const _WorkoutRoutine(
-      name: 'Lower',
-      description: 'Squats, rows & leg accessories',
-      exerciseCount: 6,
-      durationMinutes: 45,
-      icon: Icons.directions_run_rounded,
-    ),
-    const _WorkoutRoutine(
-      name: 'Upper',
-      description: 'Presses, back & shoulder work',
-      exerciseCount: 7,
-      durationMinutes: 50,
-      icon: Icons.fitness_center_rounded,
-    ),
-    const _WorkoutRoutine(
-      name: 'Arms',
-      description: 'Focused biceps & triceps session',
-      exerciseCount: 4,
-      durationMinutes: 35,
-      icon: Icons.bolt_rounded,
-    ),
-  ];
+  late final ApiService _apiService;
+  late final bool _ownsApiService;
+  final List<WorkoutRoutine> _routines = [];
+  List<ApiWorkout> _workouts = [];
+  bool _loadingWorkouts = true;
+  String? _workoutError;
+
+  @override
+  void initState() {
+    super.initState();
+    _apiService = widget.apiService ?? ApiService();
+    _ownsApiService = widget.apiService == null;
+    _loadWorkouts();
+  }
+
+  Future<void> _loadWorkouts() async {
+    setState(() {
+      _loadingWorkouts = true;
+      _workoutError = null;
+    });
+    try {
+      final workouts = await _apiService.getWorkouts();
+      if (!mounted) return;
+      setState(() {
+        _workouts = workouts;
+        _loadingWorkouts = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _workoutError = error.message;
+        _loadingWorkouts = false;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_ownsApiService) _apiService.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +66,19 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       children: [
         _buildHeader(),
         const SizedBox(height: 28),
+        if (_loadingWorkouts)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: LinearProgressIndicator(),
+          )
+        else if (_workoutError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: _CatalogError(
+              message: _workoutError!,
+              onRetry: _loadWorkouts,
+            ),
+          ),
         Row(
           children: [
             Expanded(
@@ -60,7 +95,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '${_routines.length} saved routines',
+                    '${_routines.length} saved '
+                    '${_routines.length == 1 ? 'routine' : 'routines'}',
                     style: GoogleFonts.lato(
                       color: AppColors.secondaryText,
                       fontSize: 12,
@@ -91,6 +127,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
             child: _RoutineCard(
               routine: routine,
               onStart: () => _showStartSheet(routine),
+              onEdit: () => _editRoutine(routine),
               onDelete: () => _deleteRoutine(routine),
             ),
           ),
@@ -191,28 +228,28 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   Future<void> _createRoutine() async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (_) => const _CreateRoutineDialog(),
+    final routine = await Navigator.of(context).push<WorkoutRoutine>(
+      MaterialPageRoute<WorkoutRoutine>(
+        builder: (_) => NewRoutineScreen(workouts: _workouts),
+      ),
     );
-
-    final trimmedName = name?.trim() ?? '';
-    if (!mounted || trimmedName.isEmpty) return;
-    setState(() {
-      _routines.insert(
-        0,
-        _WorkoutRoutine(
-          name: trimmedName,
-          description: 'Add exercises to build your workout',
-          exerciseCount: 0,
-          durationMinutes: null,
-          icon: Icons.fitness_center_rounded,
-        ),
-      );
-    });
+    if (!mounted || routine == null) return;
+    setState(() => _routines.insert(0, routine));
   }
 
-  Future<void> _showStartSheet(_WorkoutRoutine routine) async {
+  Future<void> _editRoutine(WorkoutRoutine existing) async {
+    final routine = await Navigator.of(context).push<WorkoutRoutine>(
+      MaterialPageRoute<WorkoutRoutine>(
+        builder: (_) =>
+            NewRoutineScreen(workouts: _workouts, routine: existing),
+      ),
+    );
+    if (!mounted || routine == null) return;
+    final index = _routines.indexOf(existing);
+    if (index >= 0) setState(() => _routines[index] = routine);
+  }
+
+  Future<void> _showStartSheet(WorkoutRoutine routine) async {
     final started = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: AppColors.surface,
@@ -247,10 +284,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               ),
               const SizedBox(height: 7),
               Text(
-                routine.exerciseCount == 0
-                    ? 'This routine is ready for you to add exercises.'
-                    : '${routine.exerciseCount} exercises · '
-                          '${routine.durationMinutes} min estimated',
+                '${routine.exerciseCount} exercises',
                 style: GoogleFonts.lato(
                   color: AppColors.secondaryText,
                   fontSize: 14,
@@ -290,73 +324,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     }
   }
 
-  void _deleteRoutine(_WorkoutRoutine routine) {
+  void _deleteRoutine(WorkoutRoutine routine) {
     setState(() => _routines.remove(routine));
-  }
-}
-
-class _CreateRoutineDialog extends StatefulWidget {
-  const _CreateRoutineDialog();
-
-  @override
-  State<_CreateRoutineDialog> createState() => _CreateRoutineDialogState();
-}
-
-class _CreateRoutineDialogState extends State<_CreateRoutineDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: Text(
-        'New routine',
-        style: GoogleFonts.lato(
-          color: Colors.white,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        textCapitalization: TextCapitalization.words,
-        style: GoogleFonts.lato(color: Colors.white),
-        decoration: InputDecoration(
-          hintText: 'e.g. Full body',
-          hintStyle: GoogleFonts.lato(color: AppColors.inactiveText),
-          enabledBorder: const UnderlineInputBorder(
-            borderSide: BorderSide(color: AppColors.outline),
-          ),
-          focusedBorder: const UnderlineInputBorder(
-            borderSide: BorderSide(color: AppColors.outline),
-          ),
-        ),
-        onSubmitted: (value) => Navigator.of(context).pop(value),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(
-            'Cancel',
-            style: GoogleFonts.lato(color: AppColors.secondaryText),
-          ),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.accent,
-            foregroundColor: Colors.white,
-          ),
-          child: const Text('Create'),
-        ),
-      ],
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
   }
 }
 
@@ -364,11 +333,13 @@ class _RoutineCard extends StatelessWidget {
   const _RoutineCard({
     required this.routine,
     required this.onStart,
+    required this.onEdit,
     required this.onDelete,
   });
 
-  final _WorkoutRoutine routine;
+  final WorkoutRoutine routine;
   final VoidCallback onStart;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
@@ -385,7 +356,7 @@ class _RoutineCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              _RoutineIcon(icon: routine.icon),
+              const _RoutineIcon(),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -422,9 +393,17 @@ class _RoutineCard extends StatelessWidget {
                   color: AppColors.secondaryText,
                 ),
                 onSelected: (value) {
+                  if (value == 'edit') onEdit();
                   if (value == 'delete') onDelete();
                 },
                 itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'edit',
+                    child: Text(
+                      'Edit routine',
+                      style: GoogleFonts.lato(color: Colors.white),
+                    ),
+                  ),
                   PopupMenuItem(
                     value: 'delete',
                     child: Text(
@@ -437,22 +416,43 @@ class _RoutineCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 13),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              _RoutineDetail(
-                icon: Icons.fitness_center_rounded,
-                label:
-                    '${routine.exerciseCount} ${routine.exerciseCount == 1 ? 'exercise' : 'exercises'}',
-              ),
-              if (routine.durationMinutes != null)
-                _RoutineDetail(
-                  icon: Icons.schedule_rounded,
-                  label: '~${routine.durationMinutes} min',
-                ),
-            ],
+          _RoutineDetail(
+            icon: Icons.fitness_center_rounded,
+            label:
+                '${routine.exerciseCount} ${routine.exerciseCount == 1 ? 'exercise' : 'exercises'}',
           ),
+          if (routine.exercises.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ...routine.exercises.map(
+              (exercise) => Padding(
+                padding: const EdgeInsets.only(bottom: 7),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        exercise.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.lato(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${exercise.sets.length} sets',
+                      style: GoogleFonts.lato(
+                        color: AppColors.secondaryText,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           SizedBox(
             height: 46,
@@ -480,9 +480,7 @@ class _RoutineCard extends StatelessWidget {
 }
 
 class _RoutineIcon extends StatelessWidget {
-  const _RoutineIcon({required this.icon});
-
-  final IconData icon;
+  const _RoutineIcon();
 
   @override
   Widget build(BuildContext context) {
@@ -493,7 +491,11 @@ class _RoutineIcon extends StatelessWidget {
         color: AppColors.surfaceAccent,
         borderRadius: BorderRadius.circular(13),
       ),
-      child: Icon(icon, color: AppColors.secondaryText, size: 22),
+      child: const Icon(
+        Icons.fitness_center_rounded,
+        color: AppColors.secondaryText,
+        size: 22,
+      ),
     );
   }
 }
@@ -531,18 +533,48 @@ class _RoutineDetail extends StatelessWidget {
   }
 }
 
-class _WorkoutRoutine {
-  const _WorkoutRoutine({
-    required this.name,
-    required this.description,
-    required this.exerciseCount,
-    required this.durationMinutes,
-    required this.icon,
-  });
+class _CatalogError extends StatelessWidget {
+  const _CatalogError({required this.message, required this.onRetry});
 
-  final String name;
-  final String description;
-  final int exerciseCount;
-  final int? durationMinutes;
-  final IconData icon;
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.outline),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_rounded, color: AppColors.secondaryText),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Could not load exercises: $message',
+                  style: GoogleFonts.lato(color: AppColors.secondaryText),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Check that the API is running and GET /api/workouts is '
+                  'registered. You can still add custom exercises.',
+                  style: GoogleFonts.lato(
+                    color: AppColors.inactiveText,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Retry')),
+        ],
+      ),
+    );
+  }
 }

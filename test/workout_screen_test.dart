@@ -1,43 +1,98 @@
+import 'dart:convert';
+
 import 'package:fitness_app/screens/home_screen.dart';
+import 'package:fitness_app/services/api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('creates a routine and retains it across tab changes', (
+  testWidgets('creates a routine and edits each exercise on its own screen', (
     tester,
   ) async {
+    final client = MockClient((request) async {
+      expect(request.url.path, '/api/workouts');
+      return http.Response(
+        jsonEncode([
+          {'workout_name': 'Squat', 'muscle_group': 'Legs'},
+        ]),
+        200,
+      );
+    });
+    addTearDown(client.close);
+
     await tester.pumpWidget(
-      const MaterialApp(home: HomeScreen(username: 'Alex')),
+      MaterialApp(
+        home: HomeScreen(
+          username: 'Alex',
+          workoutApiService: ApiService(
+            client: client,
+            baseUrl: 'http://api.test',
+          ),
+        ),
+      ),
     );
 
     await tester.tap(find.text('Workouts').last);
     await tester.pumpAndSettle();
-    expect(find.text('Workout'), findsOneWidget);
-    expect(find.text('Start empty workout'), findsNothing);
-    expect(find.text('Explore'), findsNothing);
-
     await tester.tap(find.text('New routine'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Core');
-    await tester.tap(find.text('Create'));
+    expect(find.text('Create Routine'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'Full Body');
+    await tester.tap(find.text('Add exercise'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Squat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Exercise'), findsOneWidget);
+    expect(find.byKey(const ValueKey('set-0-kg')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('set-0-kg')), '60');
+    await tester.enterText(find.byKey(const ValueKey('set-0-reps')), '8');
+    await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('Core'),
-      250,
-      scrollable: find.byType(Scrollable).first,
+    await tester.tap(find.text('Add exercise'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create a custom exercise'));
+    await tester.pumpAndSettle();
+    final exerciseNameField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Exercise name',
     );
-    expect(find.text('Core'), findsOneWidget);
-    expect(find.text('4 saved routines'), findsOneWidget);
+    final muscleGroupField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'Muscle group',
+    );
+    await tester.enterText(exerciseNameField, 'Plank');
+    await tester.enterText(muscleGroupField, 'Core');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Exercise'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('set-0-kg')), '10');
+    await tester.enterText(find.byKey(const ValueKey('set-0-reps')), '30');
+    await tester.tap(find.text('Add Set'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('set-3-reps')), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Full Body'), findsOneWidget);
+    expect(find.text('Plank'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Full Body'), findsOneWidget);
+    expect(find.text('Squat'), findsOneWidget);
+    expect(find.text('Plank'), findsOneWidget);
+    expect(find.text('4 sets'), findsOneWidget);
+    expect(find.text('Start routine'), findsOneWidget);
 
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Workouts').last);
     await tester.pumpAndSettle();
-    expect(find.text('Core'), findsOneWidget);
-
-    await tester.tap(find.text('Start routine').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Start workout'), findsOneWidget);
+    expect(find.text('Full Body'), findsOneWidget);
   });
 }

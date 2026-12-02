@@ -2,6 +2,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/app_navigation_destination.dart';
+import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../view_models/home_view_model.dart';
 import '../widgets/dashboard_section_card.dart';
@@ -10,9 +11,14 @@ import 'login_screen.dart';
 import 'workout_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({required this.username, super.key});
+  const HomeScreen({
+    required this.username,
+    this.workoutApiService,
+    super.key,
+  });
 
   final String username;
+  final ApiService? workoutApiService;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -43,7 +49,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   : 0,
               children: [
                 _buildDashboard(context),
-                WorkoutScreen(username: _viewModel.username),
+                WorkoutScreen(
+                  username: _viewModel.username,
+                  apiService: widget.workoutApiService,
+                ),
               ],
             ),
           ),
