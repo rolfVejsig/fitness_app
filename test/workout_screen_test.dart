@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:fitness_app/screens/home_screen.dart';
 import 'package:fitness_app/services/api_service.dart';
+import 'package:fitness_app/theme/app_colors.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -39,6 +40,10 @@ void main() {
     await tester.tap(find.text('New routine'));
     await tester.pumpAndSettle();
     expect(find.text('Create Routine'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).cursorColor,
+      AppColors.accent,
+    );
 
     await tester.enterText(find.byType(TextField).first, 'Full Body');
     await tester.tap(find.text('Add exercise'));
@@ -46,6 +51,8 @@ void main() {
     await tester.tap(find.text('Squat'));
     await tester.pumpAndSettle();
     expect(find.text('Exercise'), findsOneWidget);
+    expect(find.text('Note'), findsNothing);
+    expect(find.text('Rest: OFF'), findsNothing);
     expect(find.byKey(const ValueKey('set-0-kg')), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('set-0-kg')), '60');
     await tester.enterText(find.byKey(const ValueKey('set-0-reps')), '8');
@@ -64,6 +71,10 @@ void main() {
     final muscleGroupField = find.byWidgetPredicate(
       (widget) =>
           widget is TextField && widget.decoration?.labelText == 'Muscle group',
+    );
+    expect(
+      tester.widget<TextField>(exerciseNameField).cursorColor,
+      AppColors.accent,
     );
     await tester.enterText(exerciseNameField, 'Plank');
     await tester.enterText(muscleGroupField, 'Core');

@@ -69,6 +69,7 @@ class _NewRoutineScreenState extends State<NewRoutineScreen> {
             children: [
               TextField(
                 controller: _nameController,
+                cursorColor: AppColors.accent,
                 textCapitalization: TextCapitalization.words,
                 style: GoogleFonts.lato(
                   color: Colors.white,
@@ -313,6 +314,7 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
               const SizedBox(height: 12),
               TextField(
                 controller: _searchController,
+                cursorColor: AppColors.accent,
                 onChanged: (value) => setState(() => _query = value),
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(
@@ -452,20 +454,34 @@ class _CustomExerciseDialogState extends State<_CustomExerciseDialog> {
           TextField(
             controller: _nameController,
             autofocus: true,
+            cursorColor: AppColors.accent,
             textCapitalization: TextCapitalization.words,
             decoration: const InputDecoration(
               labelText: 'Exercise name',
               labelStyle: TextStyle(color: AppColors.secondaryText),
+              enabledBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: AppColors.outline),
+              ),
+              focusedBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: AppColors.accent),
+              ),
             ),
             style: const TextStyle(color: Colors.white),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _muscleController,
+            cursorColor: AppColors.accent,
             textCapitalization: TextCapitalization.words,
             decoration: const InputDecoration(
               labelText: 'Muscle group',
               labelStyle: TextStyle(color: AppColors.secondaryText),
+              enabledBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: AppColors.outline),
+              ),
+              focusedBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: AppColors.accent),
+              ),
             ),
             style: const TextStyle(color: Colors.white),
             onSubmitted: (_) => _save(),
@@ -485,6 +501,9 @@ class _CustomExerciseDialogState extends State<_CustomExerciseDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.secondaryText,
+          ),
           child: const Text('Cancel'),
         ),
         FilledButton(

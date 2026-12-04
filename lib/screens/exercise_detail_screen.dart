@@ -15,14 +15,10 @@ class ExerciseDetailScreen extends StatefulWidget {
 
 class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
   final List<_SetDraft> _sets = [];
-  late final TextEditingController _noteController;
-  bool _restEnabled = false;
-
+  
   @override
   void initState() {
     super.initState();
-    _noteController = TextEditingController(text: widget.exercise.note ?? '');
-    _restEnabled = widget.exercise.restEnabled;
     _sets.addAll(widget.exercise.sets.map(_SetDraft.fromSet));
     if (_sets.isEmpty) {
       _sets.addAll(List.generate(3, (_) => _SetDraft()));
@@ -31,7 +27,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
 
   @override
   void dispose() {
-    _noteController.dispose();
     for (final set in _sets) {
       set.dispose();
     }
@@ -115,26 +110,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                   const Icon(Icons.more_vert, color: Colors.white),
                 ],
               ),
-              const SizedBox(height: 18),
-              Wrap(
-                spacing: 10,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () =>
-                        setState(() => _restEnabled = !_restEnabled),
-                    icon: const Icon(Icons.timer_outlined, size: 18),
-                    label: Text(_restEnabled ? 'Rest: ON' : 'Rest: OFF'),
-                    style: _actionButtonStyle(),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _editNote,
-                    icon: const Icon(Icons.note_add_outlined, size: 18),
-                    label: const Text('Note'),
-                    style: _actionButtonStyle(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 28),
               Row(
                 children: [
                   const SizedBox(
@@ -239,6 +215,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
     return TextField(
       key: key,
       controller: controller,
+      cursorColor: AppColors.accent,
       textAlign: TextAlign.center,
       keyboardType: TextInputType.numberWithOptions(decimal: decimal),
       style: GoogleFonts.lato(color: Colors.white, fontSize: 17),
@@ -270,15 +247,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
     });
   }
 
-  Future<void> _editNote() async {
-    final note = await showDialog<String>(
-      context: context,
-      builder: (_) => _ExerciseNoteDialog(initialValue: _noteController.text),
-    );
-    if (!mounted || note == null) return;
-    _noteController.text = note;
-  }
-
   void _save() {
     final sets = <ExerciseSet>[];
     for (var index = 0; index < _sets.length; index++) {
@@ -304,72 +272,10 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         name: widget.exercise.name,
         muscleGroup: widget.exercise.muscleGroup,
         sets: sets,
-        note: _noteController.text.trim().isEmpty
-            ? null
-            : _noteController.text.trim(),
-        restEnabled: _restEnabled,
       ),
     );
   }
 }
-
-class _ExerciseNoteDialog extends StatefulWidget {
-  const _ExerciseNoteDialog({required this.initialValue});
-
-  final String initialValue;
-
-  @override
-  State<_ExerciseNoteDialog> createState() => _ExerciseNoteDialogState();
-}
-
-class _ExerciseNoteDialogState extends State<_ExerciseNoteDialog> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialValue);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: const Text('Exercise note'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        maxLines: 3,
-        style: const TextStyle(color: Colors.white),
-        decoration: const InputDecoration(hintText: 'Add a note'),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text),
-          child: const Text('Save'),
-        ),
-      ],
-    );
-  }
-}
-
-ButtonStyle _actionButtonStyle() => OutlinedButton.styleFrom(
-  backgroundColor: AppColors.surfaceAccent,
-  foregroundColor: Colors.white,
-  side: BorderSide.none,
-  textStyle: GoogleFonts.lato(fontSize: 14, fontWeight: FontWeight.w700),
-  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-);
 
 const _columnLabelStyle = TextStyle(
   color: AppColors.inactiveText,
