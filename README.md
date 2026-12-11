@@ -32,7 +32,7 @@ provided API does not include endpoints to persist custom exercises.
 
 ## App structure
 
-- `lib/screens/` contains the login, sign-up, and dashboard views.
+- `lib/screens/` contains the login, sign-up, dashboard, workout, and profile views.
 - `new_routine_screen.dart` builds routines; `exercise_detail_screen.dart` edits
   each exercise's sets, reps, and kg targets.
 - `lib/view_models/` contains authentication and dashboard UI state.

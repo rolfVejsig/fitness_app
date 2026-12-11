@@ -9,6 +9,29 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('profile destination shows user profile and can log out', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: HomeScreen(username: 'Alex')),
+    );
+
+    await tester.tap(find.text('Profile').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profile'), findsAtLeastNWidgets(1));
+    expect(find.text('Alex'), findsOneWidget);
+    expect(find.text('Fitness member'), findsOneWidget);
+    expect(find.text('Personal details'), findsOneWidget);
+    expect(find.text('Log out'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Log out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Log out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Username or email'), findsOneWidget);
+  });
+
   testWidgets('creates a routine and edits each exercise on its own screen', (
     tester,
   ) async {

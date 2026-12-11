@@ -8,14 +8,11 @@ import '../view_models/home_view_model.dart';
 import '../widgets/dashboard_section_card.dart';
 import '../widgets/fitness_bottom_navigation_bar.dart';
 import 'login_screen.dart';
+import 'profile_screen.dart';
 import 'workout_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({
-    required this.username,
-    this.workoutApiService,
-    super.key,
-  });
+  const HomeScreen({required this.username, this.workoutApiService, super.key});
 
   final String username;
   final ApiService? workoutApiService;
@@ -42,16 +39,20 @@ class _HomeScreenState extends State<HomeScreen> {
           backgroundColor: AppColors.background,
           body: SafeArea(
             child: IndexedStack(
-              index:
-                  _viewModel.selectedDestination ==
-                      AppNavigationDestination.workouts
-                  ? 1
-                  : 0,
+              index: switch (_viewModel.selectedDestination) {
+                AppNavigationDestination.home => 0,
+                AppNavigationDestination.workouts => 1,
+                AppNavigationDestination.profile => 2,
+              },
               children: [
                 _buildDashboard(context),
                 WorkoutScreen(
                   username: _viewModel.username,
                   apiService: widget.workoutApiService,
+                ),
+                ProfileScreen(
+                  username: _viewModel.username,
+                  onLogOut: () => _logOut(context),
                 ),
               ],
             ),
