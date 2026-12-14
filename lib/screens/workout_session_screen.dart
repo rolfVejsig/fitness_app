@@ -6,20 +6,19 @@ import 'package:material_ui/material_ui.dart';
 import '../models/workout_routine.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
+import '../view_models/workout_view_model.dart';
 
 class WorkoutSessionScreen extends StatefulWidget {
   const WorkoutSessionScreen({
     required this.routine,
     required this.sessionId,
-    required this.userId,
-    required this.apiService,
+    required this.viewModel,
     super.key,
   });
 
   final WorkoutRoutine routine;
   final String sessionId;
-  final String userId;
-  final ApiService apiService;
+  final WorkoutViewModel viewModel;
 
   @override
   State<WorkoutSessionScreen> createState() => _WorkoutSessionScreenState();
@@ -313,8 +312,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
     if (completedExercises == null) return;
     setState(() => _isFinishing = true);
     try {
-      await widget.apiService.finishWorkoutSession(
-        userId: widget.userId,
+      await widget.viewModel.finishWorkout(
         sessionId: widget.sessionId,
         completedExercises: completedExercises,
       );

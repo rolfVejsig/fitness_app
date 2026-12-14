@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/workout_routine.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
+import '../view_models/workout_view_model.dart';
 import 'new_routine_screen.dart';
 import 'workout_session_screen.dart';
 
@@ -28,91 +29,38 @@ class WorkoutScreen extends StatefulWidget {
 class _WorkoutScreenState extends State<WorkoutScreen> {
   late final ApiService _apiService;
   late final bool _ownsApiService;
-  final List<WorkoutRoutine> _routines = [];
-  List<ApiWorkout> _workouts = [];
-  bool _loadingWorkouts = true;
-  bool _loadingRoutines = true;
-  String? _workoutError;
-  String? _routineError;
+  late final WorkoutViewModel _viewModel;
+
+  List<WorkoutRoutine> get _routines => _viewModel.routines;
+  List<ApiWorkout> get _workouts => _viewModel.workouts;
+  bool get _loadingWorkouts => _viewModel.loadingWorkouts;
+  bool get _loadingRoutines => _viewModel.loadingRoutines;
+  String? get _workoutError => _viewModel.workoutError;
+  String? get _routineError => _viewModel.routineError;
 
   @override
   void initState() {
     super.initState();
     _apiService = widget.apiService ?? ApiService();
     _ownsApiService = widget.apiService == null;
-    _loadWorkouts();
-    _loadRoutines();
-  }
-
-  Future<void> _loadWorkouts() async {
-    final userId = widget.userId;
-    if (userId == null) {
-      setState(() {
-        _workoutError = 'Sign in again to load exercises.';
-        _loadingWorkouts = false;
-      });
-      return;
-    }
-    setState(() {
-      _loadingWorkouts = true;
-      _workoutError = null;
-    });
-    try {
-      final workouts = await _apiService.getWorkouts(userId: userId);
-      if (!mounted) return;
-      setState(() {
-        _workouts = workouts;
-        _loadingWorkouts = false;
-      });
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _workoutError = error.message;
-        _loadingWorkouts = false;
-      });
-    }
-  }
-
-  Future<void> _loadRoutines() async {
-    final userId = widget.userId;
-    if (userId == null) {
-      setState(() {
-        _routineError = 'Sign in again to load your routines.';
-        _loadingRoutines = false;
-      });
-      return;
-    }
-    setState(() {
-      _loadingRoutines = true;
-      _routineError = null;
-    });
-    try {
-      final routines = await _apiService.getRoutines(userId: userId);
-      if (!mounted) return;
-      setState(() {
-        _routines
-          ..clear()
-          ..addAll(routines);
-        _loadingRoutines = false;
-      });
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _routineError = error.message;
-        _loadingRoutines = false;
-      });
-    }
+    _viewModel = WorkoutViewModel(
+      userId: widget.userId,
+      apiService: _apiService,
+    )..initialize();
   }
 
   @override
   void dispose() {
+    _viewModel.dispose();
     if (_ownsApiService) _apiService.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
+    return AnimatedBuilder(
+      animation: _viewModel,
+      builder: (context, _) => ListView(
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 24),
       children: [
         _buildHeader(),
@@ -127,7 +75,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
             padding: const EdgeInsets.only(bottom: 16),
             child: _CatalogError(
               message: _workoutError!,
-              onRetry: _loadWorkouts,
+              onRetry: _viewModel.loadWorkouts,
             ),
           ),
         Row(
@@ -177,7 +125,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
             child: Center(child: CircularProgressIndicator()),
           )
         else if (_routineError != null)
-          _RoutineLoadError(message: _routineError!, onRetry: _loadRoutines)
+          _RoutineLoadError(
+            message: _routineError!,
+            onRetry: _viewModel.loadRoutines,
+          )
         else if (_routines.isEmpty)
           _buildEmptyState(),
         ..._routines.map(
@@ -192,6 +143,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           ),
         ),
       ],
+    ),
     );
   }
 
@@ -287,8 +239,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   Future<void> _createRoutine() async {
-    final userId = widget.userId;
-    if (userId == null) {
+    if (widget.userId == null) {
       _showMessage('Sign in again before creating a routine.');
       return;
     }
@@ -299,20 +250,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     );
     if (!mounted || routine == null) return;
     try {
-      final savedRoutine = await _apiService.createRoutine(
-        userId: userId,
-        routine: routine,
-      );
-      if (!mounted) return;
-      setState(() => _routines.insert(0, savedRoutine));
+      await _viewModel.createRoutine(routine);
     } on ApiException catch (error) {
       if (mounted) _showMessage('Could not save routine: ${error.message}');
     }
   }
 
   Future<void> _editRoutine(WorkoutRoutine existing) async {
-    final userId = widget.userId;
-    if (userId == null) {
+    if (widget.userId == null) {
       _showMessage('Sign in again before editing a routine.');
       return;
     }
@@ -324,13 +269,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     );
     if (!mounted || routine == null) return;
     try {
-      final savedRoutine = await _apiService.updateRoutine(
-        userId: userId,
-        routine: routine.copyWithId(existing.id),
-      );
-      if (!mounted) return;
-      final index = _routines.indexOf(existing);
-      if (index >= 0) setState(() => _routines[index] = savedRoutine);
+      await _viewModel.updateRoutine(routine.copyWithId(existing.id));
     } on ApiException catch (error) {
       if (mounted) _showMessage('Could not update routine: ${error.message}');
     }
@@ -403,9 +342,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
     if (started != true || !mounted) return;
 
-    final userId = widget.userId;
     final routineId = routine.id;
-    if (userId == null || routineId == null) {
+    if (widget.userId == null || routineId == null) {
       _showMessage(
         'This routine is missing its saved ID. Refresh and try again.',
       );
@@ -413,23 +351,19 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     }
 
     try {
-      final sessionId = await _apiService.startWorkoutSession(
-        userId: userId,
-        routineId: routineId,
-      );
+      final sessionId = await _viewModel.startWorkout(routine);
       if (!mounted) return;
       final completed = await Navigator.of(context).push<bool>(
         MaterialPageRoute<bool>(
           builder: (_) => WorkoutSessionScreen(
             routine: routine,
             sessionId: sessionId,
-            userId: userId,
-            apiService: _apiService,
+            viewModel: _viewModel,
           ),
         ),
       );
       if (completed == true && mounted) {
-        await _loadRoutines();
+        await _viewModel.loadRoutines();
         if (!mounted) return;
         widget.onSessionFinished?.call();
         _showMessage('Workout saved: ${routine.name}');
@@ -440,15 +374,13 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   Future<void> _deleteRoutine(WorkoutRoutine routine) async {
-    final userId = widget.userId;
     final routineId = routine.id;
-    if (userId == null || routineId == null) {
+    if (widget.userId == null || routineId == null) {
       _showMessage('This routine is missing its saved ID.');
       return;
     }
     try {
-      await _apiService.deleteRoutine(userId: userId, routineId: routineId);
-      if (mounted) setState(() => _routines.remove(routine));
+      await _viewModel.deleteRoutine(routine);
     } on ApiException catch (error) {
       if (mounted) _showMessage('Could not delete routine: ${error.message}');
     }

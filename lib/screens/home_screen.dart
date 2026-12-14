@@ -1,12 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/app_navigation_destination.dart';
 import '../services/api_service.dart';
-import '../services/step_counter_service.dart';
 import '../theme/app_colors.dart';
 import '../view_models/home_view_model.dart';
 import '../widgets/fitness_bottom_navigation_bar.dart';
@@ -37,88 +34,20 @@ class _HomeScreenState extends State<HomeScreen> {
   late final HomeViewModel _viewModel;
   late final ApiService _apiService;
   late final bool _ownsApiService;
-  StepCounterService? _stepCounterService;
-  StreamSubscription<int>? _stepsSubscription;
-  StreamSubscription<String>? _stepErrorsSubscription;
-  ApiWorkoutStats? _workoutStats;
-  List<ApiRoutineProgression> _routineProgressions = [];
-  String? _selectedRoutineProgressionId;
-  String? _selectedExerciseProgressionId;
   _ProgressionPeriod _selectedProgressionPeriod = _ProgressionPeriod.allTime;
   bool _showRepsChart = false;
-  bool _loadingProgression = false;
-  int? _weeklyWorkoutGoal;
-  int? _dailyStepGoal;
-  int? _steps;
-  Map<String, int> _weeklyStepCounts = {};
-  bool _loadingWeeklySteps = false;
-  String? _statsError;
-  String? _progressionError;
-  String? _stepError;
-  String? _weeklyStepsError;
-  String? _goalStorageError;
 
   @override
   void initState() {
     super.initState();
-    _viewModel = HomeViewModel(username: widget.username);
     _apiService = widget.workoutApiService ?? ApiService();
     _ownsApiService = widget.workoutApiService == null;
-    if (widget.userId != null) {
-      _loadingProgression = true;
-      _loadingWeeklySteps = true;
-      unawaited(_loadGoals());
-      unawaited(_loadWorkoutStats());
-      unawaited(_loadExerciseProgression());
-      unawaited(_loadDailySteps());
-      unawaited(_loadWeeklySteps());
-      if (widget.enableStepTracking) {
-        _stepCounterService = StepCounterService(
-          userId: widget.userId!,
-          apiService: _apiService,
-        );
-        _stepsSubscription = _stepCounterService!.steps.listen((steps) {
-          if (mounted) {
-            setState(() {
-              _steps = steps;
-              _stepError = null;
-            });
-          }
-        });
-        _stepErrorsSubscription = _stepCounterService!.errors.listen((error) {
-          if (mounted) setState(() => _stepError = error);
-        });
-        unawaited(_stepCounterService!.start());
-      }
-    }
-  }
-
-  Future<void> _loadWorkoutStats() async {
-    try {
-      final stats = await _apiService.getWorkoutStats(userId: widget.userId!);
-      if (mounted) {
-        setState(() {
-          _workoutStats = stats;
-          _statsError = null;
-        });
-      }
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _statsError = error.message);
-    }
-  }
-
-  Future<void> _loadGoals() async {
-    try {
-      final goals = await _apiService.getUserGoals(userId: widget.userId!);
-      if (!mounted) return;
-      setState(() {
-        _weeklyWorkoutGoal = goals.weeklyWorkoutGoal;
-        _dailyStepGoal = goals.dailyStepGoal;
-        _goalStorageError = null;
-      });
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _goalStorageError = error.message);
-    }
+    _viewModel = HomeViewModel(
+      username: widget.username,
+      userId: widget.userId,
+      apiService: _apiService,
+      enableStepTracking: widget.enableStepTracking,
+    )..initialize();
   }
 
   Future<void> _editWeeklyWorkoutGoal() async {
@@ -126,7 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
       title: 'Weekly workout goal',
       description: 'How many workouts would you like to complete each week?',
       fieldLabel: 'Workouts per week',
-      current: _weeklyWorkoutGoal,
+      current: _viewModel.weeklyWorkoutGoal,
       maximum: 21,
     );
     if (goal != null) await _saveGoal(goal, isSteps: false);
@@ -137,7 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
       title: 'Daily step goal',
       description: 'How many steps would you like to walk each day?',
       fieldLabel: 'Steps per day',
-      current: _dailyStepGoal,
+      current: _viewModel.dailyStepGoal,
       maximum: 100000,
     );
     if (goal != null) await _saveGoal(goal, isSteps: true);
@@ -164,17 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _saveGoal(int goal, {required bool isSteps}) async {
     try {
-      final goals = await _apiService.saveUserGoals(
-        userId: widget.userId!,
-        weeklyWorkoutGoal: isSteps ? null : goal,
-        dailyStepGoal: isSteps ? goal : null,
-      );
-      if (!mounted) return;
-      setState(() {
-        _weeklyWorkoutGoal = goals.weeklyWorkoutGoal;
-        _dailyStepGoal = goals.dailyStepGoal;
-        _goalStorageError = null;
-      });
+      await _viewModel.saveGoal(goal, isSteps: isSteps);
     } on ApiException catch (error) {
       _showGoalStorageError(error.message);
     }
@@ -182,122 +101,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _showGoalStorageError(String message) {
     if (!mounted) return;
-    setState(() => _goalStorageError = message);
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
-
-  Future<void> _loadExerciseProgression() async {
-    try {
-      final progressions = await _apiService.getExerciseProgression(
-        userId: widget.userId!,
-      );
-      if (!mounted) return;
-      final selectedRoutine = progressions
-          .where((item) => item.id == _selectedRoutineProgressionId)
-          .firstOrNull;
-      final routineId = selectedRoutine?.id ?? progressions.firstOrNull?.id;
-      final nextRoutine = progressions
-          .where((item) => item.id == routineId)
-          .firstOrNull;
-      final exerciseId =
-          nextRoutine?.exercises.any(
-                (item) => item.id == _selectedExerciseProgressionId,
-              ) ==
-              true
-          ? _selectedExerciseProgressionId
-          : nextRoutine?.exercises.firstOrNull?.id;
-      setState(() {
-        _routineProgressions = progressions;
-        _selectedRoutineProgressionId = routineId;
-        _selectedExerciseProgressionId = exerciseId;
-        _progressionError = null;
-        _loadingProgression = false;
-      });
-    } on ApiException catch (error) {
-      if (mounted) {
-        setState(() {
-          _progressionError = error.message;
-          _loadingProgression = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _refreshWorkoutDashboard() async {
-    await Future.wait([_loadWorkoutStats(), _loadExerciseProgression()]);
-  }
-
-  Future<void> _loadDailySteps() async {
-    try {
-      final now = DateTime.now();
-      final date =
-          '${now.year.toString().padLeft(4, '0')}-'
-          '${now.month.toString().padLeft(2, '0')}-'
-          '${now.day.toString().padLeft(2, '0')}';
-      final steps = await _apiService.getDailySteps(
-        userId: widget.userId!,
-        date: date,
-      );
-      if (mounted && _steps == null) setState(() => _steps = steps);
-    } on ApiException catch (error) {
-      if (mounted && _steps == null) setState(() => _stepError = error.message);
-    }
-  }
-
-  Future<void> _loadWeeklySteps() async {
-    final today = DateTime.now();
-    final startOfWeek = _startOfWeek(today);
-    final dates = List.generate(
-      7,
-      (index) => startOfWeek.add(Duration(days: index)),
-    );
-    try {
-      final steps = await Future.wait(
-        dates.map(
-          (date) => _apiService.getDailySteps(
-            userId: widget.userId!,
-            date: _dateKey(date),
-          ),
-        ),
-      );
-      if (!mounted) return;
-      setState(() {
-        _weeklyStepCounts = Map.fromIterables(dates.map(_dateKey), steps);
-        _loadingWeeklySteps = false;
-        _weeklyStepsError = null;
-      });
-    } on ApiException catch (error) {
-      if (mounted) {
-        setState(() {
-          _loadingWeeklySteps = false;
-          _weeklyStepsError = error.message;
-        });
-      }
-    }
-  }
-
-  List<int> _stepsForCurrentWeek() {
-    final now = DateTime.now();
-    final todayKey = _dateKey(now);
-    final startOfWeek = _startOfWeek(now);
-    return List.generate(7, (index) {
-      final date = startOfWeek.add(Duration(days: index));
-      final dateKey = _dateKey(date);
-      if (dateKey == todayKey && _steps != null) return _steps!;
-      return _weeklyStepCounts[dateKey] ?? 0;
-    });
-  }
-
-  DateTime _startOfWeek(DateTime date) {
-    final day = DateTime(date.year, date.month, date.day);
-    return day.subtract(Duration(days: day.weekday - DateTime.monday));
-  }
-
-  String _dateKey(DateTime date) =>
-      '${date.year.toString().padLeft(4, '0')}-'
-      '${date.month.toString().padLeft(2, '0')}-'
-      '${date.day.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
@@ -319,12 +125,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   username: _viewModel.username,
                   userId: widget.userId,
                   apiService: _apiService,
-                  onSessionFinished: _refreshWorkoutDashboard,
+                  onSessionFinished: _viewModel.refreshWorkoutDashboard,
                 ),
                 ProfileScreen(
                   username: _viewModel.username,
-                  workouts: _workoutStats?.workouts ?? 0,
-                  minutes: _workoutStats?.minutes ?? 0,
+                  workouts: _viewModel.workoutStats?.workouts ?? 0,
+                  minutes: _viewModel.workoutStats?.minutes ?? 0,
                   onLogOut: _logOut,
                 ),
               ],
@@ -348,12 +154,12 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildHeader(context),
           const SizedBox(height: 24),
           WeeklyStepsActivityCard(
-            todaySteps: _steps,
-            weekSteps: _stepsForCurrentWeek(),
+            todaySteps: _viewModel.steps,
+            weekSteps: _viewModel.stepsForCurrentWeek(),
             todayIndex: DateTime.now().weekday - DateTime.monday,
-            goal: _dailyStepGoal,
-            isLoading: _loadingWeeklySteps,
-            error: _weeklyStepsError ?? _stepError,
+            goal: _viewModel.dailyStepGoal,
+            isLoading: _viewModel.loadingWeeklySteps,
+            error: _viewModel.weeklyStepsError ?? _viewModel.stepError,
             onSetGoal: _editDailyStepGoal,
           ),
           const SizedBox(height: 14),
@@ -363,10 +169,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: _buildGoalCard(
                   title: 'Workouts',
                   icon: Icons.fitness_center_rounded,
-                  current: _workoutStats?.workoutsThisWeek,
-                  goal: _weeklyWorkoutGoal,
+                  current: _viewModel.workoutStats?.workoutsThisWeek,
+                  goal: _viewModel.weeklyWorkoutGoal,
                   period: 'this week',
-                  unavailableMessage: _statsError,
+                  unavailableMessage: _viewModel.statsError,
                   onTap: _editWeeklyWorkoutGoal,
                 ),
               ),
@@ -375,19 +181,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: _buildGoalCard(
                   title: 'Steps',
                   icon: Icons.directions_walk_rounded,
-                  current: _steps,
-                  goal: _dailyStepGoal,
+                  current: _viewModel.steps,
+                  goal: _viewModel.dailyStepGoal,
                   period: 'today',
-                  unavailableMessage: _stepError,
+                  unavailableMessage: _viewModel.stepError,
                   onTap: _editDailyStepGoal,
                 ),
               ),
             ],
           ),
-          if (_goalStorageError != null) ...[
+          if (_viewModel.goalStorageError != null) ...[
             const SizedBox(height: 8),
             Text(
-              _goalStorageError!,
+              _viewModel.goalStorageError!,
               style: GoogleFonts.lato(color: Colors.redAccent, fontSize: 12),
             ),
           ],
@@ -564,11 +370,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildProgressionCard() {
-    final selectedRoutine = _routineProgressions
-        .where((item) => item.id == _selectedRoutineProgressionId)
+    final selectedRoutine = _viewModel.routineProgressions
+        .where((item) => item.id == _viewModel.selectedRoutineProgressionId)
         .firstOrNull;
     final selectedExercise = selectedRoutine?.exercises
-        .where((item) => item.id == _selectedExerciseProgressionId)
+        .where((item) => item.id == _viewModel.selectedExerciseProgressionId)
         .firstOrNull;
     final visiblePoints = selectedExercise == null
         ? const <ApiProgressionPoint>[]
@@ -597,24 +403,24 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              if (_progressionError != null)
+              if (_viewModel.progressionError != null)
                 IconButton(
                   tooltip: 'Retry progression',
-                  onPressed: _loadExerciseProgression,
+                  onPressed: _viewModel.reloadExerciseProgression,
                   icon: const Icon(Icons.refresh_rounded, color: Colors.white),
                 ),
             ],
           ),
-          if (_loadingProgression)
+          if (_viewModel.loadingProgression)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 22),
               child: Center(child: CircularProgressIndicator()),
             )
-          else if (_progressionError != null)
+          else if (_viewModel.progressionError != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(
-                'Could not load progression: $_progressionError',
+                'Could not load progression: ${_viewModel.progressionError}',
                 style: GoogleFonts.lato(color: AppColors.secondaryText),
               ),
             )
@@ -657,7 +463,7 @@ class _HomeScreenState extends State<HomeScreen> {
               dropdownColor: AppColors.surface,
               style: GoogleFonts.lato(color: Colors.white, fontSize: 15),
               underline: const Divider(color: AppColors.outline, height: 1),
-              items: _routineProgressions
+              items: _viewModel.routineProgressions
                   .map(
                     (item) => DropdownMenuItem(
                       value: item.id,
@@ -667,14 +473,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   .toList(),
               onChanged: (id) {
                 if (id == null) return;
-                final routine = _routineProgressions.firstWhere(
-                  (item) => item.id == id,
-                );
-                setState(() {
-                  _selectedRoutineProgressionId = id;
-                  _selectedExerciseProgressionId =
-                      routine.exercises.firstOrNull?.id;
-                });
+                _viewModel.selectRoutineProgression(id);
               },
             ),
             const SizedBox(height: 8),
@@ -695,9 +494,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   )
                   .toList(),
               onChanged: (id) {
-                if (id != null) {
-                  setState(() => _selectedExerciseProgressionId = id);
-                }
+                _viewModel.selectExerciseProgression(id);
               },
             ),
             const SizedBox(height: 12),
@@ -887,7 +684,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _logOut() async {
-    await _stepCounterService?.stopBackgroundTracking();
+    await _viewModel.stopBackgroundTracking();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil<void>(
       MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
@@ -897,12 +694,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
-    unawaited(_stepsSubscription?.cancel());
-    unawaited(_stepErrorsSubscription?.cancel());
-    final stepCounterService = _stepCounterService;
-    if (stepCounterService != null) unawaited(stepCounterService.dispose());
-    if (_ownsApiService) _apiService.dispose();
     _viewModel.dispose();
+    if (_ownsApiService) _apiService.dispose();
     super.dispose();
   }
 }
