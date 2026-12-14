@@ -9,6 +9,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
 
 class StepCounterService {
+  static const _backgroundTrackingChannel = MethodChannel(
+    'com.example.fitness_app/step_counter',
+  );
+  static const _backgroundStepsChannel = EventChannel(
+    'com.example.fitness_app/step_counter_events',
+  );
+
   StepCounterService({
     required this.userId,
     required this._apiService,
@@ -33,6 +40,7 @@ class StepCounterService {
   int _offset = 0;
   int _steps = 0;
   int _lastSavedSteps = -1;
+  bool _androidBackgroundTracking = false;
 
   Stream<int> get steps => _stepsController.stream;
   Stream<String> get errors => _errorsController.stream;
@@ -53,7 +61,9 @@ class StepCounterService {
       try {
         status = await permission.request();
       } on MissingPluginException {
-        _errorsController.add('Step counting is not available in this app build.');
+        _errorsController.add(
+          'Step counting is not available in this app build.',
+        );
         return;
       } on PlatformException {
         _errorsController.add('Could not request permission to count steps.');
@@ -63,6 +73,45 @@ class StepCounterService {
         _errorsController.add(
           'Allow motion and fitness access to count your steps.',
         );
+        return;
+      }
+
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final notificationPermission = await Permission.notification.request();
+        if (!notificationPermission.isGranted) {
+          _errorsController.add(
+            'Allow notifications to keep step counting active in the background.',
+          );
+          return;
+        }
+
+        _subscription = _backgroundStepsChannel
+            .receiveBroadcastStream()
+            .cast<int>()
+            .listen(
+              (steps) {
+                _steps = steps;
+                _stepsController.add(steps);
+              },
+              onError: (Object error) {
+                _errorsController.add(
+                  'Background step counting is unavailable: $error',
+                );
+              },
+            );
+        try {
+          await _backgroundTrackingChannel.invokeMethod<void>('start', {
+            'userId': userId,
+            'baseUrl': ApiService.defaultBaseUrl,
+          });
+          _androidBackgroundTracking = true;
+        } on PlatformException catch (error) {
+          await _subscription?.cancel();
+          _subscription = null;
+          _errorsController.add(
+            error.message ?? 'Could not start background step counting.',
+          );
+        }
         return;
       }
     }
@@ -160,6 +209,12 @@ class StepCounterService {
   }
 
   String _key(String key) => 'fitness_steps_${userId}_$key';
+
+  Future<void> stopBackgroundTracking() async {
+    if (!_androidBackgroundTracking) return;
+    await _backgroundTrackingChannel.invokeMethod<void>('stop');
+    _androidBackgroundTracking = false;
+  }
 
   String _formatDate(DateTime date) {
     final year = date.year.toString().padLeft(4, '0');

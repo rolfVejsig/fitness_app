@@ -325,7 +325,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   username: _viewModel.username,
                   workouts: _workoutStats?.workouts ?? 0,
                   minutes: _workoutStats?.minutes ?? 0,
-                  onLogOut: () => _logOut(context),
+                  onLogOut: _logOut,
                 ),
               ],
             ),
@@ -435,7 +435,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           child: IconButton(
             tooltip: 'Log out',
-            onPressed: () => _logOut(context),
+            onPressed: _logOut,
             icon: const Icon(Icons.logout_rounded, color: Colors.white),
           ),
         ),
@@ -886,7 +886,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _logOut(BuildContext context) {
+  Future<void> _logOut() async {
+    await _stepCounterService?.stopBackgroundTracking();
+    if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil<void>(
       MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
       (_) => false,
