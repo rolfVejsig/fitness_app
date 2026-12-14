@@ -37,6 +37,11 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
+    final today = DateTime.now();
+    final todayKey =
+        '${today.year.toString().padLeft(4, '0')}-'
+        '${today.month.toString().padLeft(2, '0')}-'
+        '${today.day.toString().padLeft(2, '0')}';
     final storedGoals = <String, Object?>{
       'weekly_workout_goal': null,
       'daily_step_goal': null,
@@ -75,7 +80,10 @@ void main() {
       }
       if (request.method == 'GET' && request.url.path == '/api/steps/42') {
         return http.Response(
-          jsonEncode({'date': '2026-12-14', 'steps': 4000}),
+          jsonEncode({
+            'date': request.url.queryParameters['date'],
+            'steps': request.url.queryParameters['date'] == todayKey ? 4000 : 0,
+          }),
           200,
         );
       }
@@ -132,6 +140,8 @@ void main() {
     await tester.tap(find.text('Save goal'));
     await tester.pumpAndSettle();
     expect(find.text('4000 / 8000'), findsOneWidget);
+    expect(find.text('Goal reached 0/7 days'), findsOneWidget);
+    expect(find.byKey(const ValueKey('weekly-steps-chart')), findsOneWidget);
     expect(
       tester
           .widget<LinearProgressIndicator>(

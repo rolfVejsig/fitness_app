@@ -9,8 +9,8 @@ import '../services/api_service.dart';
 import '../services/step_counter_service.dart';
 import '../theme/app_colors.dart';
 import '../view_models/home_view_model.dart';
-import '../widgets/dashboard_section_card.dart';
 import '../widgets/fitness_bottom_navigation_bar.dart';
+import '../widgets/weekly_steps_activity_card.dart';
 import 'login_screen.dart';
 import 'profile_screen.dart';
 import 'workout_screen.dart';
@@ -50,9 +50,12 @@ class _HomeScreenState extends State<HomeScreen> {
   int? _weeklyWorkoutGoal;
   int? _dailyStepGoal;
   int? _steps;
+  Map<String, int> _weeklyStepCounts = {};
+  bool _loadingWeeklySteps = false;
   String? _statsError;
   String? _progressionError;
   String? _stepError;
+  String? _weeklyStepsError;
   String? _goalStorageError;
 
   @override
@@ -63,10 +66,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _ownsApiService = widget.workoutApiService == null;
     if (widget.userId != null) {
       _loadingProgression = true;
+      _loadingWeeklySteps = true;
       unawaited(_loadGoals());
       unawaited(_loadWorkoutStats());
       unawaited(_loadExerciseProgression());
       unawaited(_loadDailySteps());
+      unawaited(_loadWeeklySteps());
       if (widget.enableStepTracking) {
         _stepCounterService = StepCounterService(
           userId: widget.userId!,
@@ -240,6 +245,60 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _loadWeeklySteps() async {
+    final today = DateTime.now();
+    final startOfWeek = _startOfWeek(today);
+    final dates = List.generate(
+      7,
+      (index) => startOfWeek.add(Duration(days: index)),
+    );
+    try {
+      final steps = await Future.wait(
+        dates.map(
+          (date) => _apiService.getDailySteps(
+            userId: widget.userId!,
+            date: _dateKey(date),
+          ),
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _weeklyStepCounts = Map.fromIterables(dates.map(_dateKey), steps);
+        _loadingWeeklySteps = false;
+        _weeklyStepsError = null;
+      });
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _loadingWeeklySteps = false;
+          _weeklyStepsError = error.message;
+        });
+      }
+    }
+  }
+
+  List<int> _stepsForCurrentWeek() {
+    final now = DateTime.now();
+    final todayKey = _dateKey(now);
+    final startOfWeek = _startOfWeek(now);
+    return List.generate(7, (index) {
+      final date = startOfWeek.add(Duration(days: index));
+      final dateKey = _dateKey(date);
+      if (dateKey == todayKey && _steps != null) return _steps!;
+      return _weeklyStepCounts[dateKey] ?? 0;
+    });
+  }
+
+  DateTime _startOfWeek(DateTime date) {
+    final day = DateTime(date.year, date.month, date.day);
+    return day.subtract(Duration(days: day.weekday - DateTime.monday));
+  }
+
+  String _dateKey(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -288,15 +347,14 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           _buildHeader(context),
           const SizedBox(height: 24),
-          DashboardSectionCard(
-            title: 'Activity',
-            icon: Icons.insights_rounded,
-            message:
-                _stepError ??
-                (_steps == null
-                    ? 'Waiting for step sensor…'
-                    : '${_steps!.toString()} steps today'),
-            height: 190,
+          WeeklyStepsActivityCard(
+            todaySteps: _steps,
+            weekSteps: _stepsForCurrentWeek(),
+            todayIndex: DateTime.now().weekday - DateTime.monday,
+            goal: _dailyStepGoal,
+            isLoading: _loadingWeeklySteps,
+            error: _weeklyStepsError ?? _stepError,
+            onSetGoal: _editDailyStepGoal,
           ),
           const SizedBox(height: 14),
           Row(
