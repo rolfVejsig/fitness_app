@@ -5,11 +5,20 @@ import '../models/workout_routine.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import 'new_routine_screen.dart';
+import 'workout_session_screen.dart';
 
 class WorkoutScreen extends StatefulWidget {
-  const WorkoutScreen({required this.username, this.apiService, super.key});
+  const WorkoutScreen({
+    required this.username,
+    required this.userId,
+    this.onSessionFinished,
+    this.apiService,
+    super.key,
+  });
 
   final String username;
+  final String? userId;
+  final VoidCallback? onSessionFinished;
   final ApiService? apiService;
 
   @override
@@ -22,7 +31,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   final List<WorkoutRoutine> _routines = [];
   List<ApiWorkout> _workouts = [];
   bool _loadingWorkouts = true;
+  bool _loadingRoutines = true;
   String? _workoutError;
+  String? _routineError;
 
   @override
   void initState() {
@@ -30,15 +41,24 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     _apiService = widget.apiService ?? ApiService();
     _ownsApiService = widget.apiService == null;
     _loadWorkouts();
+    _loadRoutines();
   }
 
   Future<void> _loadWorkouts() async {
+    final userId = widget.userId;
+    if (userId == null) {
+      setState(() {
+        _workoutError = 'Sign in again to load exercises.';
+        _loadingWorkouts = false;
+      });
+      return;
+    }
     setState(() {
       _loadingWorkouts = true;
       _workoutError = null;
     });
     try {
-      final workouts = await _apiService.getWorkouts();
+      final workouts = await _apiService.getWorkouts(userId: userId);
       if (!mounted) return;
       setState(() {
         _workouts = workouts;
@@ -49,6 +69,37 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       setState(() {
         _workoutError = error.message;
         _loadingWorkouts = false;
+      });
+    }
+  }
+
+  Future<void> _loadRoutines() async {
+    final userId = widget.userId;
+    if (userId == null) {
+      setState(() {
+        _routineError = 'Sign in again to load your routines.';
+        _loadingRoutines = false;
+      });
+      return;
+    }
+    setState(() {
+      _loadingRoutines = true;
+      _routineError = null;
+    });
+    try {
+      final routines = await _apiService.getRoutines(userId: userId);
+      if (!mounted) return;
+      setState(() {
+        _routines
+          ..clear()
+          ..addAll(routines);
+        _loadingRoutines = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _routineError = error.message;
+        _loadingRoutines = false;
       });
     }
   }
@@ -120,7 +171,15 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           ],
         ),
         const SizedBox(height: 16),
-        if (_routines.isEmpty) _buildEmptyState(),
+        if (_loadingRoutines)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 22),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_routineError != null)
+          _RoutineLoadError(message: _routineError!, onRetry: _loadRoutines)
+        else if (_routines.isEmpty)
+          _buildEmptyState(),
         ..._routines.map(
           (routine) => Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -228,16 +287,35 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   Future<void> _createRoutine() async {
+    final userId = widget.userId;
+    if (userId == null) {
+      _showMessage('Sign in again before creating a routine.');
+      return;
+    }
     final routine = await Navigator.of(context).push<WorkoutRoutine>(
       MaterialPageRoute<WorkoutRoutine>(
         builder: (_) => NewRoutineScreen(workouts: _workouts),
       ),
     );
     if (!mounted || routine == null) return;
-    setState(() => _routines.insert(0, routine));
+    try {
+      final savedRoutine = await _apiService.createRoutine(
+        userId: userId,
+        routine: routine,
+      );
+      if (!mounted) return;
+      setState(() => _routines.insert(0, savedRoutine));
+    } on ApiException catch (error) {
+      if (mounted) _showMessage('Could not save routine: ${error.message}');
+    }
   }
 
   Future<void> _editRoutine(WorkoutRoutine existing) async {
+    final userId = widget.userId;
+    if (userId == null) {
+      _showMessage('Sign in again before editing a routine.');
+      return;
+    }
     final routine = await Navigator.of(context).push<WorkoutRoutine>(
       MaterialPageRoute<WorkoutRoutine>(
         builder: (_) =>
@@ -245,8 +323,17 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       ),
     );
     if (!mounted || routine == null) return;
-    final index = _routines.indexOf(existing);
-    if (index >= 0) setState(() => _routines[index] = routine);
+    try {
+      final savedRoutine = await _apiService.updateRoutine(
+        userId: userId,
+        routine: routine.copyWithId(existing.id),
+      );
+      if (!mounted) return;
+      final index = _routines.indexOf(existing);
+      if (index >= 0) setState(() => _routines[index] = savedRoutine);
+    } on ApiException catch (error) {
+      if (mounted) _showMessage('Could not update routine: ${error.message}');
+    }
   }
 
   Future<void> _showStartSheet(WorkoutRoutine routine) async {
@@ -314,18 +401,63 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       ),
     );
 
-    if (started == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Workout started: ${routine.name}'),
-          behavior: SnackBarBehavior.floating,
+    if (started != true || !mounted) return;
+
+    final userId = widget.userId;
+    final routineId = routine.id;
+    if (userId == null || routineId == null) {
+      _showMessage(
+        'This routine is missing its saved ID. Refresh and try again.',
+      );
+      return;
+    }
+
+    try {
+      final sessionId = await _apiService.startWorkoutSession(
+        userId: userId,
+        routineId: routineId,
+      );
+      if (!mounted) return;
+      final completed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => WorkoutSessionScreen(
+            routine: routine,
+            sessionId: sessionId,
+            userId: userId,
+            apiService: _apiService,
+          ),
         ),
       );
+      if (completed == true && mounted) {
+        await _loadRoutines();
+        if (!mounted) return;
+        widget.onSessionFinished?.call();
+        _showMessage('Workout saved: ${routine.name}');
+      }
+    } on ApiException catch (error) {
+      if (mounted) _showMessage('Could not start workout: ${error.message}');
     }
   }
 
-  void _deleteRoutine(WorkoutRoutine routine) {
-    setState(() => _routines.remove(routine));
+  Future<void> _deleteRoutine(WorkoutRoutine routine) async {
+    final userId = widget.userId;
+    final routineId = routine.id;
+    if (userId == null || routineId == null) {
+      _showMessage('This routine is missing its saved ID.');
+      return;
+    }
+    try {
+      await _apiService.deleteRoutine(userId: userId, routineId: routineId);
+      if (mounted) setState(() => _routines.remove(routine));
+    } on ApiException catch (error) {
+      if (mounted) _showMessage('Could not delete routine: ${error.message}');
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
   }
 }
 
@@ -570,6 +702,38 @@ class _CatalogError extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Retry')),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoutineLoadError extends StatelessWidget {
+  const _RoutineLoadError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.outline),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_rounded, color: AppColors.secondaryText),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Could not load routines: $message',
+              style: GoogleFonts.lato(color: AppColors.secondaryText),
             ),
           ),
           TextButton(onPressed: onRetry, child: const Text('Retry')),

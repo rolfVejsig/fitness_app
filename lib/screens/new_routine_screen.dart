@@ -42,9 +42,7 @@ class _NewRoutineScreenState extends State<NewRoutineScreen> {
         leadingWidth: 88,
         leading: TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(
-            foregroundColor: AppColors.secondaryText,
-          ),
+          style: TextButton.styleFrom(foregroundColor: AppColors.secondaryText),
           child: const Text('Cancel'),
         ),
         centerTitle: true,
@@ -70,6 +68,7 @@ class _NewRoutineScreenState extends State<NewRoutineScreen> {
               TextField(
                 controller: _nameController,
                 cursorColor: AppColors.accent,
+                maxLength: 20,
                 textCapitalization: TextCapitalization.words,
                 style: GoogleFonts.lato(
                   color: Colors.white,
@@ -251,6 +250,10 @@ class _NewRoutineScreenState extends State<NewRoutineScreen> {
       _showError('Enter a routine title.');
       return;
     }
+    if (name.length > 20) {
+      _showError('Routine titles must be 20 characters or fewer.');
+      return;
+    }
     if (_exercises.isEmpty) {
       _showError('Add at least one exercise.');
       return;
@@ -354,10 +357,7 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
                         shrinkWrap: true,
                         itemCount: filtered.length,
                         separatorBuilder: (_, _) =>
-                            const Divider(
-                              color: AppColors.outline,
-                              height: 1,
-                            ),
+                            const Divider(color: AppColors.outline, height: 1),
                         itemBuilder: (context, index) {
                           final workout = filtered[index];
                           return ListTile(
@@ -455,6 +455,7 @@ class _CustomExerciseDialogState extends State<_CustomExerciseDialog> {
             controller: _nameController,
             autofocus: true,
             cursorColor: AppColors.accent,
+            maxLength: 20,
             textCapitalization: TextCapitalization.words,
             decoration: const InputDecoration(
               labelText: 'Exercise name',
@@ -472,6 +473,7 @@ class _CustomExerciseDialogState extends State<_CustomExerciseDialog> {
           TextField(
             controller: _muscleController,
             cursorColor: AppColors.accent,
+            maxLength: 12,
             textCapitalization: TextCapitalization.words,
             decoration: const InputDecoration(
               labelText: 'Muscle group',
@@ -501,9 +503,7 @@ class _CustomExerciseDialogState extends State<_CustomExerciseDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(
-            foregroundColor: AppColors.secondaryText,
-          ),
+          style: TextButton.styleFrom(foregroundColor: AppColors.secondaryText),
           child: const Text('Cancel'),
         ),
         FilledButton(
@@ -523,6 +523,10 @@ class _CustomExerciseDialogState extends State<_CustomExerciseDialog> {
     final muscleGroup = _muscleController.text.trim();
     if (name.isEmpty || muscleGroup.isEmpty) {
       setState(() => _error = 'Enter both an exercise name and muscle group.');
+      return;
+    }
+    if (name.length > 20 || muscleGroup.length > 12) {
+      setState(() => _error = 'Exercise names and muscle groups are too long.');
       return;
     }
     Navigator.of(context)

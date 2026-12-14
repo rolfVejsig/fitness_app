@@ -45,7 +45,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => HomeScreen(username: user.username),
+          builder: (_) => HomeScreen(username: user.username, userId: user.id),
         ),
       );
     } on ApiException catch (error) {

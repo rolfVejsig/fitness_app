@@ -6,11 +6,15 @@ import '../theme/app_colors.dart';
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     required this.username,
+    required this.workouts,
+    required this.minutes,
     required this.onLogOut,
     super.key,
   });
 
   final String username;
+  final int workouts;
+  final int minutes;
   final VoidCallback onLogOut;
 
   @override
@@ -77,7 +81,7 @@ class ProfileScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: _ProfileStat(
-                  value: '0',
+                  value: workouts.toString(),
                   label: 'Workouts',
                   icon: Icons.fitness_center_rounded,
                 ),
@@ -85,7 +89,7 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: _ProfileStat(
-                  value: '0',
+                  value: minutes.toString(),
                   label: 'Minutes',
                   icon: Icons.timer_outlined,
                 ),

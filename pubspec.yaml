@@ -38,6 +38,9 @@ dependencies:
   http: ^1.6.0
 
   material_ui: any
+  permission_handler: ^13.1.1
+  shared_preferences: ^2.5.6
+  pedometer: ^4.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -7,11 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('login sends credentials and opens the dashboard as the user', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     final client = MockClient((request) async {
       expect(request.url.path, '/api/login');
       expect(jsonDecode(request.body), {
@@ -20,7 +22,7 @@ void main() {
       });
       return http.Response(
         jsonEncode({
-          'user': {'username': 'runner'},
+          'user': {'id': 42, 'username': 'runner'},
         }),
         200,
       );
@@ -81,7 +83,7 @@ void main() {
       });
       return http.Response(
         jsonEncode({
-          'user': {'username': 'runner'},
+          'user': {'id': 42, 'username': 'runner'},
         }),
         201,
       );

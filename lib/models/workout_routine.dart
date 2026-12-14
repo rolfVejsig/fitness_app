@@ -1,6 +1,7 @@
 class WorkoutRoutine {
-  const WorkoutRoutine({required this.name, required this.exercises});
+  const WorkoutRoutine({this.id, required this.name, required this.exercises});
 
+  final String? id;
   final String name;
   final List<RoutineExercise> exercises;
 
@@ -9,6 +10,10 @@ class WorkoutRoutine {
       : exercises.map((exercise) => exercise.muscleGroup).toSet().join(', ');
 
   int get exerciseCount => exercises.length;
+
+  WorkoutRoutine copyWithId(String? id) {
+    return WorkoutRoutine(id: id, name: name, exercises: exercises);
+  }
 }
 
 class RoutineExercise {
@@ -17,9 +22,11 @@ class RoutineExercise {
     required this.muscleGroup,
     required this.sets,
     this.workoutId,
+    this.userWorkoutId,
   });
 
   final String? workoutId;
+  final String? userWorkoutId;
   final String name;
   final String muscleGroup;
   final List<ExerciseSet> sets;
