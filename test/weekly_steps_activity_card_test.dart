@@ -28,4 +28,38 @@ void main() {
     expect(find.byKey(const ValueKey('weekly-steps-chart')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('weekday labels align with the chart bar columns', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 350,
+              child: WeeklyStepsActivityCard(
+                todaySteps: 8000,
+                weekSteps: const [1000, 8000, 4000, 0, 500, 9000, 0],
+                todayIndex: 1,
+                goal: 8000,
+                isLoading: false,
+                error: null,
+                onSetGoal: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final chart = tester.getRect(
+      find.byKey(const ValueKey('weekly-steps-chart')),
+    );
+    final tuesday = tester.getRect(find.text('Tue'));
+    final plotWidth = chart.width - 36 - 4;
+    final expectedTuesdayCenter = chart.left + 36 + plotWidth * 1.5 / 7;
+
+    expect(tuesday.center.dx, closeTo(expectedTuesdayCenter, 0.1));
+  });
 }

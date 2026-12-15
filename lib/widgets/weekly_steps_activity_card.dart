@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
 
+const _chartLeftInset = 36.0;
+const _chartRightInset = 4.0;
+
 class WeeklyStepsActivityCard extends StatelessWidget {
   const WeeklyStepsActivityCard({
     required this.todaySteps,
@@ -175,34 +178,44 @@ class WeeklyStepsActivityCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Row(
-            children: List.generate(7, (index) {
-              final isToday = index == todayIndex;
-              return Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][index],
-                      style: GoogleFonts.lato(
-                        color: isToday ? Colors.white : AppColors.secondaryText,
-                        fontSize: 10,
-                        fontWeight: isToday ? FontWeight.w700 : FontWeight.normal,
+          Padding(
+            padding: const EdgeInsets.only(
+              left: _chartLeftInset,
+              right: _chartRightInset,
+            ),
+            child: Row(
+              children: List.generate(7, (index) {
+                final isToday = index == todayIndex;
+                return Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][index],
+                        style: GoogleFonts.lato(
+                          color: isToday
+                              ? Colors.white
+                              : AppColors.secondaryText,
+                          fontSize: 10,
+                          fontWeight: isToday
+                              ? FontWeight.w700
+                              : FontWeight.normal,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      isToday ? 'Today' : '',
-                      style: GoogleFonts.lato(
-                        color: const Color(0xFF47D7FF),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
+                      const SizedBox(height: 2),
+                      Text(
+                        isToday ? 'Today' : '',
+                        style: GoogleFonts.lato(
+                          color: const Color(0xFF47D7FF),
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            }),
+                    ],
+                  ),
+                );
+              }),
+            ),
           ),
           if (isLoading) ...[
             const SizedBox(height: 5),
@@ -247,14 +260,12 @@ class _WeeklyStepsChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const leftInset = 36.0;
-    const rightInset = 4.0;
     const topInset = 20.0;
     const bottomInset = 4.0;
     final chart = Rect.fromLTRB(
-      leftInset,
+      _chartLeftInset,
       topInset,
-      size.width - rightInset,
+      size.width - _chartRightInset,
       size.height - bottomInset,
     );
     if (chart.width <= 0 || chart.height <= 0) return;
