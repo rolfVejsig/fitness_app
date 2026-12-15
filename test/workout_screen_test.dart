@@ -159,6 +159,33 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     final referenceTime = DateTime.now();
+    final sevenDaysAgo = DateTime(
+      referenceTime.year,
+      referenceTime.month,
+      referenceTime.day,
+    ).subtract(const Duration(days: 7));
+    final sixDaysAgo = DateTime(
+      referenceTime.year,
+      referenceTime.month,
+      referenceTime.day,
+    ).subtract(const Duration(days: 6));
+    final previousMonth = DateTime(
+      referenceTime.year,
+      referenceTime.month - 1,
+      1,
+    );
+    final lastDayOfPreviousMonth = DateTime(
+      previousMonth.year,
+      previousMonth.month + 1,
+      0,
+    ).day;
+    final sameDatePreviousMonth = DateTime(
+      previousMonth.year,
+      previousMonth.month,
+      referenceTime.day > lastDayOfPreviousMonth
+          ? lastDayOfPreviousMonth
+          : referenceTime.day,
+    );
     Map<String, dynamic>? storedRoutine;
     List<dynamic> completedExercises = [];
     final client = MockClient((request) async {
@@ -207,6 +234,26 @@ void main() {
                           .toUtc()
                           .toIso8601String(),
                       'weight_kg': 40,
+                      'reps': 4,
+                    },
+                    {
+                      'session_id': '91',
+                      'completed_at': sameDatePreviousMonth
+                          .toUtc()
+                          .toIso8601String(),
+                      'weight_kg': 45,
+                      'reps': 4,
+                    },
+                    {
+                      'session_id': '92',
+                      'completed_at': sevenDaysAgo.toUtc().toIso8601String(),
+                      'weight_kg': 42,
+                      'reps': 3,
+                    },
+                    {
+                      'session_id': '93',
+                      'completed_at': sixDaysAgo.toUtc().toIso8601String(),
+                      'weight_kg': 50,
                       'reps': 4,
                     },
                     {
@@ -460,6 +507,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('+5 kg'), findsOneWidget);
     expect(find.text('+1 reps'), findsOneWidget);
+    await tester.tap(periodSelector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1 week').last);
+    await tester.pumpAndSettle();
+    expect(find.text('+10 kg'), findsOneWidget);
+    expect(find.text('+2 reps'), findsOneWidget);
+    await tester.tap(periodSelector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1 month').last);
+    await tester.pumpAndSettle();
+    expect(find.text('+15 kg'), findsOneWidget);
+    expect(find.text('+2 reps'), findsOneWidget);
     final routineSelector = find.byKey(
       const ValueKey('progression-routine-selector'),
     );
