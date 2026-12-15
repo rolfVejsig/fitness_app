@@ -137,6 +137,15 @@ class ApiService {
     });
   }
 
+  Future<void> cancelWorkoutSession({
+    required String userId,
+    required String sessionId,
+  }) async {
+    await _delete(
+      'workout_sessions/$sessionId?user_id=${Uri.encodeQueryComponent(userId)}',
+    );
+  }
+
   Future<ApiWorkoutStats> getWorkoutStats({required String userId}) async {
     return ApiWorkoutStats.fromResponse(await _get('workout_stats/$userId'));
   }

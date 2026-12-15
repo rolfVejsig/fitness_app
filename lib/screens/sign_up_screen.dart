@@ -84,10 +84,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       hint: 'Choose a username',
                       icon: Icons.person_outline,
                       textInputAction: TextInputAction.next,
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Enter a username.'
-                          : null,
+                      validator: _validateUsername,
                     ),
                     const SizedBox(height: 18),
                     AuthTextField(
@@ -116,9 +113,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       obscureText: true,
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _signUp(),
-                      validator: (value) => value == null || value.isEmpty
-                          ? 'Enter a password.'
-                          : null,
+                      validator: _validatePassword,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'At least 8 characters, including uppercase and lowercase '
+                      'letters, a number, and a symbol.',
+                      style: GoogleFonts.lato(
+                        color: AppColors.secondaryText,
+                        fontSize: 12,
+                      ),
                     ),
                     const SizedBox(height: 28),
                     AuthSubmitButton(
@@ -165,4 +169,30 @@ class _SignUpScreenState extends State<SignUpScreen> {
     _passwordController.dispose();
     super.dispose();
   }
+}
+
+String? _validateUsername(String? value) {
+  if (value == null || value.trim().isEmpty) return 'Enter a username.';
+  if (RegExp(r'\s').hasMatch(value)) {
+    return 'Username cannot contain spaces.';
+  }
+  return null;
+}
+
+String? _validatePassword(String? value) {
+  if (value == null || value.isEmpty) return 'Enter a password.';
+  if (value.length < 8) return 'Password must be at least 8 characters.';
+  if (!RegExp(r'[A-Z]').hasMatch(value)) {
+    return 'Password must contain an uppercase letter.';
+  }
+  if (!RegExp(r'[a-z]').hasMatch(value)) {
+    return 'Password must contain a lowercase letter.';
+  }
+  if (!RegExp(r'\d').hasMatch(value)) {
+    return 'Password must contain a number.';
+  }
+  if (!RegExp(r'[^A-Za-z0-9\s]').hasMatch(value)) {
+    return 'Password must contain a symbol.';
+  }
+  return null;
 }

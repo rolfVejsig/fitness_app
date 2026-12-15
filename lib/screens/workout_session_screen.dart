@@ -29,6 +29,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   Timer? _timer;
   Duration _elapsed = Duration.zero;
   bool _isFinishing = false;
+  bool _isCancelling = false;
+  bool _isShowingCancelConfirmation = false;
   final Set<String> _completedSets = {};
   late final List<List<TextEditingController>> _kgControllers;
   late final List<List<TextEditingController>> _repControllers;
@@ -79,16 +81,32 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   Widget build(BuildContext context) {
     final minutes = _elapsed.inMinutes.toString().padLeft(2, '0');
     final seconds = (_elapsed.inSeconds % 60).toString().padLeft(2, '0');
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        foregroundColor: Colors.white,
-        title: Text(widget.routine.name),
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isFinishing && !_isCancelling) {
+          unawaited(_cancelWorkout());
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          backgroundColor: AppColors.surface,
+          foregroundColor: Colors.white,
+          title: Text(widget.routine.name),
+          actions: [
+            IconButton(
+              tooltip: 'Cancel workout',
+              onPressed: _isFinishing || _isCancelling
+                  ? null
+                  : _cancelWorkout,
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
             Padding(
               padding: const EdgeInsets.all(22),
               child: Column(
@@ -277,34 +295,104 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                 },
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
-              child: SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: FilledButton.icon(
-                  onPressed: _isFinishing ? null : _finishWorkout,
-                  icon: _isFinishing
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.check_rounded),
-                  label: Text(
-                    _isFinishing ? 'Saving workout…' : 'Finish workout',
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.accent,
-                    foregroundColor: Colors.white,
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: FilledButton.icon(
+                        onPressed: _isFinishing || _isCancelling
+                            ? null
+                            : _finishWorkout,
+                        icon: _isFinishing
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.check_rounded),
+                        label: Text(
+                          _isFinishing ? 'Saving workout…' : 'Finish workout',
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.accent,
+                          foregroundColor: Colors.white,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: _isFinishing || _isCancelling
+                          ? null
+                          : _cancelWorkout,
+                      icon: _isCancelling
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.close_rounded, size: 18),
+                      label: Text(
+                        _isCancelling
+                            ? 'Cancelling workout…'
+                            : 'Cancel workout',
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.secondaryText,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  Future<void> _cancelWorkout() async {
+    if (_isFinishing || _isCancelling || _isShowingCancelConfirmation) return;
+    _isShowingCancelConfirmation = true;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel workout?'),
+        content: const Text('Your progress in this workout will be discarded.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep working out'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text(
+              'Discard workout',
+              style: TextStyle(color: Colors.redAccent),
+            ),
+          ),
+        ],
+      ),
+    );
+    _isShowingCancelConfirmation = false;
+    if (discard != true || !mounted) return;
+
+    setState(() => _isCancelling = true);
+    try {
+      await widget.viewModel.cancelWorkout(sessionId: widget.sessionId);
+      if (mounted) Navigator.of(context).pop(false);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not cancel workout: ${error.message}')),
+      );
+    } finally {
+      if (mounted) setState(() => _isCancelling = false);
+    }
   }
 
   Future<void> _finishWorkout() async {

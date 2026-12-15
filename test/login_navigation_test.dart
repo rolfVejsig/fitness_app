@@ -79,7 +79,7 @@ void main() {
         'name': 'runner',
         'username': 'runner',
         'email': 'runner@example.com',
-        'password': 'secret',
+        'password': 'Stronger1!',
       });
       return http.Response(
         jsonEncode({
@@ -105,12 +105,54 @@ void main() {
       find.byType(TextFormField).at(1),
       'runner@example.com',
     );
-    await tester.enterText(find.byType(TextFormField).at(2), 'secret');
+    await tester.enterText(find.byType(TextFormField).at(2), 'Stronger1!');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
     await tester.pumpAndSettle();
 
     expect(find.text('Account created. You can now log in.'), findsOneWidget);
     expect(find.text('runner'), findsOneWidget);
     expect(find.text('Username or email'), findsOneWidget);
+  });
+
+  testWidgets('sign up rejects whitespace usernames and weak passwords', (
+    tester,
+  ) async {
+    var requestCount = 0;
+    final client = MockClient((request) async {
+      requestCount++;
+      return http.Response(
+        jsonEncode({
+          'user': {'id': 42, 'username': 'runner'},
+        }),
+        201,
+      );
+    });
+    addTearDown(client.close);
+    final viewModel = AuthViewModel(
+      apiService: ApiService(client: client, baseUrl: 'http://api.test'),
+    );
+    addTearDown(viewModel.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(home: LoginScreen(viewModel: viewModel)),
+    );
+
+    await tester.tap(find.text('Sign up'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), 'two words');
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'runner@example.com',
+    );
+    await tester.enterText(find.byType(TextFormField).at(2), 'weak');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Username cannot contain spaces.'), findsOneWidget);
+    expect(
+      find.text('Password must be at least 8 characters.'),
+      findsOneWidget,
+    );
+    expect(requestCount, 0);
   });
 }

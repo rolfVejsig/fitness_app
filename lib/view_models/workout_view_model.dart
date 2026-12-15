@@ -138,6 +138,14 @@ class WorkoutViewModel extends ChangeNotifier {
     );
   }
 
+  Future<void> cancelWorkout({required String sessionId}) async {
+    final id = _requireUserId('cancel a workout');
+    await _apiService.cancelWorkoutSession(
+      userId: id,
+      sessionId: sessionId,
+    );
+  }
+
   String _requireUserId(String action) {
     final id = userId;
     if (id == null) {

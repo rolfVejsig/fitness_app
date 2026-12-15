@@ -45,7 +45,7 @@ void main() {
           'name': 'runner',
           'username': 'runner',
           'email': 'runner@example.com',
-          'password': 'secret',
+          'password': 'Stronger1!',
         });
         return http.Response(
           jsonEncode({'error': 'Username or email already exists'}),
@@ -60,7 +60,7 @@ void main() {
         service.signUp(
           username: 'runner',
           email: 'runner@example.com',
-          password: 'secret',
+          password: 'Stronger1!',
         ),
         throwsA(
           isA<ApiException>().having(
@@ -264,6 +264,22 @@ void main() {
       expect(stats.recent.single.volumeKg, 484);
     },
   );
+
+  test('workout cancellation deletes the pending session for its user', () async {
+    final client = MockClient((request) async {
+      expect(request.method, 'DELETE');
+      expect(request.url.path, '/api/workout_sessions/73');
+      expect(request.url.queryParameters['user_id'], '42');
+      return http.Response(
+        jsonEncode({'message': 'Workout session cancelled.'}),
+        200,
+      );
+    });
+    addTearDown(client.close);
+
+    final service = ApiService(client: client, baseUrl: 'http://api.test');
+    await service.cancelWorkoutSession(userId: '42', sessionId: '73');
+  });
 
   test(
     'user goals load from and save to the API without overwriting other goals',
